@@ -12,7 +12,7 @@
   "guild": "Yeah Nah",
   "guildSlug": "yeah-nah",
   "guildServer": null,
-  "lastLogin": 1795931305000,
+  "lastLogin": 1795980221000,
   "region": "us",
   "server": "normal",
   "serverName": null,
@@ -259,13 +259,7 @@
       "setPieces": [],
       "enchant": null,
       "enchantId": null,
-      "gems": [
-        {
-          "id": 2871,
-          "name": "Heavy Sharpening Stone",
-          "effect": "Sharpened +4"
-        }
-      ],
+      "gems": [],
       "socketBonus": null
     },
     {
@@ -288,11 +282,11 @@
       "slot": "TABARD",
       "slotName": "Tabard",
       "inventoryType": "TABARD",
-      "id": 275042,
-      "name": "Farholde Keep Tabard",
+      "id": 5976,
+      "name": "Guild Tabard",
       "quality": "COMMON",
-      "ilvl": 20,
-      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_tabard_rivergladesc60_b_01.jpg",
+      "ilvl": 1,
+      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_shirt_guildtabard_01.jpg",
       "setName": null,
       "setPieces": [],
       "enchant": null,
@@ -535,7 +529,7 @@
       ]
     ]
   },
-  "fetchedAt": 1795948776669,
+  "fetchedAt": 1795980357036,
   "fromCache": false,
   "raceRanks": null
 }
