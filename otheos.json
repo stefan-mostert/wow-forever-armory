@@ -12,7 +12,7 @@
   "guild": "Yeah Nah",
   "guildSlug": "yeah-nah",
   "guildServer": null,
-  "lastLogin": 1795892956000,
+  "lastLogin": 1795914643000,
   "region": "us",
   "server": "normal",
   "serverName": null,
@@ -522,7 +522,7 @@
       ]
     ]
   },
-  "fetchedAt": 1795899839379,
+  "fetchedAt": 1795918699771,
   "fromCache": false,
   "raceRanks": null
 }
