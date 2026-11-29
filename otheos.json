@@ -2,7 +2,7 @@
   "schema": 10,
   "blizzardId": 193821,
   "name": "Otheos Stormward",
-  "level": 41,
+  "level": 42,
   "race": "Human",
   "raceId": 1,
   "className": "Paladin",
@@ -12,7 +12,7 @@
   "guild": "Yeah Nah",
   "guildSlug": "yeah-nah",
   "guildServer": null,
-  "lastLogin": 1795914643000,
+  "lastLogin": 1795931305000,
   "region": "us",
   "server": "normal",
   "serverName": null,
@@ -259,7 +259,13 @@
       "setPieces": [],
       "enchant": null,
       "enchantId": null,
-      "gems": [],
+      "gems": [
+        {
+          "id": 2871,
+          "name": "Heavy Sharpening Stone",
+          "effect": "Sharpened +4"
+        }
+      ],
       "socketBonus": null
     },
     {
@@ -282,11 +288,11 @@
       "slot": "TABARD",
       "slotName": "Tabard",
       "inventoryType": "TABARD",
-      "id": 5976,
-      "name": "Guild Tabard",
+      "id": 275042,
+      "name": "Farholde Keep Tabard",
       "quality": "COMMON",
-      "ilvl": 1,
-      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_shirt_guildtabard_01.jpg",
+      "ilvl": 20,
+      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_tabard_rivergladesc60_b_01.jpg",
       "setName": null,
       "setPieces": [],
       "enchant": null,
@@ -298,29 +304,29 @@
   "averageIlvl": 35,
   "gearscore": 409,
   "stats": {
-    "health": 2256,
-    "power": 1544,
+    "health": 2302,
+    "power": 1586,
     "powerType": "Mana",
-    "strength": 129,
+    "strength": 131,
     "agility": 50,
-    "stamina": 178,
-    "intellect": 54,
-    "spirit": 71,
+    "stamina": 180,
+    "intellect": 55,
+    "spirit": 72,
     "spellPower": 16,
     "healing": 23,
     "spellCrit": 6.52,
     "spellHaste": 0,
     "spellPenetration": 0,
     "manaRegen": 3,
-    "attackPower": 395,
-    "meleeCrit": 6.02,
+    "attackPower": 402,
+    "meleeCrit": 5.94,
     "meleeHaste": 0,
-    "rangedCrit": 2.78,
+    "rangedCrit": 2.58,
     "armor": 3702,
-    "defense": 208,
-    "dodge": 4.47,
-    "parry": 5.12,
-    "block": 5.12
+    "defense": 212,
+    "dodge": 4.42,
+    "parry": 5.08,
+    "block": 5.08
   },
   "talents": [
     {
@@ -335,7 +341,7 @@
         {
           "id": 383,
           "name": "Protection",
-          "points": 20,
+          "points": 21,
           "talents": [
             {
               "id": 105626,
@@ -392,6 +398,13 @@
               "name": "Improved Righteous Fury",
               "description": "While Righteous Fury is active, all damage taken is reduced by 9%.",
               "rank": 3
+            },
+            {
+              "id": 105628,
+              "spellId": 20925,
+              "name": "Holy Shield",
+              "description": "Increases chance to block by 30% for 10 sec, and deals 76 Holy damage for each attack blocked while active.  Damage caused by Holy Shield causes 20% additional threat. Each block expends a charge. 4 charges.",
+              "rank": 1
             }
           ]
         },
@@ -522,7 +535,7 @@
       ]
     ]
   },
-  "fetchedAt": 1795918699771,
+  "fetchedAt": 1795948776669,
   "fromCache": false,
   "raceRanks": null
 }
