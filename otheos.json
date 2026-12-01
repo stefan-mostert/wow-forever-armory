@@ -2,7 +2,7 @@
   "schema": 10,
   "blizzardId": 193821,
   "name": "Otheos Stormward",
-  "level": 43,
+  "level": 45,
   "race": "Human",
   "raceId": 1,
   "className": "Paladin",
@@ -12,7 +12,7 @@
   "guild": "Yeah Nah",
   "guildSlug": "yeah-nah",
   "guildServer": null,
-  "lastLogin": 1796085999000,
+  "lastLogin": 1796148211000,
   "region": "us",
   "server": "normal",
   "serverName": null,
@@ -32,7 +32,9 @@
       "setName": "Krol'dok Battlegear",
       "setPieces": [
         275006,
-        287014
+        287014,
+        275005,
+        287013
       ],
       "enchant": null,
       "enchantId": null,
@@ -67,7 +69,9 @@
       "setName": "Krol'dok Battlegear",
       "setPieces": [
         275006,
-        287014
+        287014,
+        275005,
+        287013
       ],
       "enchant": null,
       "enchantId": null,
@@ -94,15 +98,20 @@
       "slot": "CHEST",
       "slotName": "Chest",
       "inventoryType": "CHEST",
-      "id": 273035,
-      "name": "Mana-Warped Chain Shirt",
+      "id": 275005,
+      "name": "Krol'dok Warplate Chest",
       "quality": "RARE",
-      "ilvl": 32,
-      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_chest_chain_04.jpg",
-      "setName": null,
-      "setPieces": [],
-      "enchant": "Stamina +4 and Armor +32",
-      "enchantId": 8487,
+      "ilvl": 46,
+      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_chest_plate01.jpg",
+      "setName": "Krol'dok Battlegear",
+      "setPieces": [
+        275006,
+        287014,
+        275005,
+        287013
+      ],
+      "enchant": "Spell Power +4 and Armor +24",
+      "enchantId": 8485,
       "gems": [],
       "socketBonus": null
     },
@@ -126,15 +135,20 @@
       "slot": "LEGS",
       "slotName": "Legs",
       "inventoryType": "LEGS",
-      "id": 9625,
-      "name": "Dual Reinforced Leggings",
+      "id": 287013,
+      "name": "Krol'dok Warplate Legplates",
       "quality": "RARE",
-      "ilvl": 37,
-      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_pants_03.jpg",
-      "setName": null,
-      "setPieces": [],
-      "enchant": null,
-      "enchantId": null,
+      "ilvl": 46,
+      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_pants_04.jpg",
+      "setName": "Krol'dok Battlegear",
+      "setPieces": [
+        275006,
+        287014,
+        275005,
+        287013
+      ],
+      "enchant": "Spell Power +4 and Armor +24",
+      "enchantId": 8485,
       "gems": [],
       "socketBonus": null
     },
@@ -256,11 +270,11 @@
       "slot": "MAIN_HAND",
       "slotName": "Main Hand",
       "inventoryType": "WEAPON",
-      "id": 275025,
-      "name": "Dunston's Ogre Duster",
+      "id": 286430,
+      "name": "Toofbreaker",
       "quality": "RARE",
-      "ilvl": 44,
-      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_hammer_08.jpg",
+      "ilvl": 45,
+      "icon": "https://wow.zamimg.com/images/wow/icons/large/inv_mace_13.jpg",
       "setName": null,
       "setPieces": [],
       "enchant": null,
@@ -301,32 +315,32 @@
       "socketBonus": null
     }
   ],
-  "averageIlvl": 36,
-  "gearscore": 428,
+  "averageIlvl": 37,
+  "gearscore": 452,
   "stats": {
-    "health": 2399,
-    "power": 1628,
+    "health": 2676,
+    "power": 1712,
     "powerType": "Mana",
-    "strength": 151,
-    "agility": 51,
-    "stamina": 186,
-    "intellect": 56,
-    "spirit": 84,
-    "spellPower": 16,
-    "healing": 23,
-    "spellCrit": 5.79,
+    "strength": 146,
+    "agility": 53,
+    "stamina": 207,
+    "intellect": 57,
+    "spirit": 86,
+    "spellPower": 24,
+    "healing": 31,
+    "spellCrit": 5.78,
     "spellHaste": 0,
     "spellPenetration": 0,
-    "manaRegen": 3,
-    "attackPower": 411,
-    "meleeCrit": 4.42,
+    "manaRegen": 0,
+    "attackPower": 407,
+    "meleeCrit": 5.06,
     "meleeHaste": 0,
-    "rangedCrit": 2.54,
-    "armor": 4093,
-    "defense": 218,
-    "dodge": 4.42,
-    "parry": 5.12,
-    "block": 5.12
+    "rangedCrit": 2.74,
+    "armor": 4498,
+    "defense": 246,
+    "dodge": 5.1,
+    "parry": 5.84,
+    "block": 5.84
   },
   "talents": [
     {
@@ -341,7 +355,7 @@
         {
           "id": 383,
           "name": "Protection",
-          "points": 22,
+          "points": 24,
           "talents": [
             {
               "id": 105626,
@@ -410,8 +424,8 @@
               "id": 105627,
               "spellId": 20177,
               "name": "Reckoning",
-              "description": "Gives you a 8% chance after Blocking and a 20% chance after receiving a non-periodic critical strike to gain an extra attack. Stores up to 4 extra attacks. Cannot occur from Blocks more than once every 1.5 sec.",
-              "rank": 1
+              "description": "Gives you a 24% chance after Blocking and a 60% chance after receiving a non-periodic critical strike to gain an extra attack. Stores up to 4 extra attacks. Cannot occur from Blocks more than once every 1.5 sec.",
+              "rank": 3
             }
           ]
         },
@@ -502,7 +516,7 @@
       ],
       [
         3,
-        25546
+        740273
       ],
       [
         5,
@@ -514,15 +528,11 @@
       ],
       [
         7,
-        25868
+        744646
       ],
       [
         8,
         4343
-      ],
-      [
-        9,
-        5322
       ],
       [
         10,
@@ -530,19 +540,24 @@
       ],
       [
         16,
-        735664
+        15040
       ],
       [
         21,
-        28671
+        741094
       ],
       [
         14,
         18751
+      ],
+      [
+        19,
+        744531
       ]
     ]
   },
-  "fetchedAt": 1796092666266,
+  "fetchedAt": 1796160859810,
   "fromCache": false,
-  "raceRanks": null
+  "raceRanks": null,
+  "ninjaLooter": false
 }
