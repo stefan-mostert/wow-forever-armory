@@ -1,12 +1,12 @@
 {
   "otheos.json": {
     "name": "Otheos Stormward",
-    "outcome": "character_changed",
+    "outcome": "failed",
     "source_fetched_at": 1796160859810,
     "source_from_cache": false,
-    "character_changed": true,
-    "last_error": null,
-    "last_error_at": null,
+    "character_changed": false,
+    "last_error": "Source fetchedAt regressed; preserving last good snapshot",
+    "last_error_at": "2026-12-02T17:36:24Z",
     "last_successful_published_snapshot": "2026-12-01T21:34:18Z",
     "last_successful_check": "2026-12-01T21:34:18Z"
   }
