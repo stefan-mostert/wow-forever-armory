@@ -112,20 +112,25 @@ class BlizzardProvider:
 
 def normalize(config, profile, equipment, statistics, specializations, retrieved_at):
     from update_armory import positive_int, timestamp, validate
+    stage = "profile identity"
     try:
         full_name = profile["name"] + " " + profile["surname"]
         if full_name.casefold() != config["name"].casefold() or not positive_int(profile["id"]):
             raise ValueError()
+        stage = "ruleset"
         rulesets = {1: "pvp", 2: "normal", 3: "roleplay", 15: "roleplay-pvp"}
         server = rulesets[profile["ruleset"]["id"]]
         if server != config["realm"]:
             raise ValueError()
+        stage = "subresource identity"
         for doc in (equipment, statistics, specializations):
             if doc["character"]["id"] != profile["id"]:
                 raise ValueError()
+        stage = "source timestamp"
         source_time = profile["last_login_timestamp"]
         if type(source_time) is not int or source_time <= 0 or timestamp(source_time) > timestamp(retrieved_at) + 300:
             raise ValueError()
+        stage = "equipment"
         items = []
         for item in equipment["equipped_items"]:
             items.append({"id": item["item"]["id"], "slot": item["slot"]["type"],
@@ -133,6 +138,7 @@ def normalize(config, profile, equipment, statistics, specializations, retrieved
                           "ilvl": item["level"]["value"],
                           "enchantments": item.get("enchantments", []),
                           "stats": item.get("stats", [])})
+        stage = "talents"
         talents = []
         for group in specializations["specialization_groups"]:
             trees = []
@@ -141,6 +147,7 @@ def normalize(config, profile, equipment, statistics, specializations, retrieved
                               "talents": [{"id": t["talent"]["id"], "rank": t["talent_rank"]}
                                           for t in tree["talents"]]})
             talents.append({"active": group["is_active"], "trees": trees})
+        stage = "statistics"
         stats = {}
         for key, value in statistics.items():
             if key in {"_links", "character"}:
@@ -159,8 +166,12 @@ def normalize(config, profile, equipment, statistics, specializations, retrieved
                 "items": items, "stats": stats, "talents": talents,
                 "lastLogin": source_time, "sourceUpdatedAt": source_time,
                 "retrievedAt": retrieved_at}
+        stage = "normalized validation"
         validate(data, config)
         return data
-    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as error:
         # No upstream-controlled strings can reach public logs or update-status.json.
-        raise ValueError("Blizzard character response failed schema or identity validation") from None
+        field = ""
+        if isinstance(error, KeyError) and error.args[0] in {"name", "surname", "id", "ruleset", "character", "last_login_timestamp", "equipped_items", "item", "slot", "type", "quality", "level", "value", "specialization_groups", "specialization_name", "spent_points", "talents", "talent", "talent_rank", "is_active", "race", "character_class"}:
+            field = "; missing " + error.args[0]
+        raise ValueError("Blizzard character response failed schema or identity validation: " + stage + field) from None

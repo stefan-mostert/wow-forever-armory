@@ -26,7 +26,8 @@ def main():
                 print("Blizzard verification failed; existing snapshots were preserved.")
                 for entry in status.values():
                     error = entry.get("last_error") or ""
-                    if re.fullmatch(r"Blizzard HTTP [0-9]{3}", error) or error in {
+                    if re.fullmatch(r"Blizzard HTTP [0-9]{3}", error) or re.fullmatch(
+                        r"Blizzard character response failed schema or identity validation: (profile identity|ruleset|subresource identity|source timestamp|equipment|talents|statistics|normalized validation)(; missing (name|surname|id|ruleset|character|last_login_timestamp|equipped_items|item|slot|type|quality|level|value|specialization_groups|specialization_name|spent_points|talents|talent|talent_rank|is_active|race|character_class))?", error) or error in {
                         "Missing BLIZZARD_CLIENT_ID or BLIZZARD_CLIENT_SECRET",
                         "Invalid Blizzard OAuth response",
                         "Blizzard character response failed schema or identity validation",
