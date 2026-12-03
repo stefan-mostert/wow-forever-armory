@@ -8,9 +8,8 @@ The [manual GitHub-hosted test](https://github.com/stefan-mostert/wow-forever-ar
 successfully retrieved and validated Otheos. The source reported fromCache=false
 and newer fetchedAt metadata; character information was unchanged.
 
-Hourly scheduling (minute 23 UTC) and automatic commits are enabled by the
-Phase 2 workflow after this change is merged. No home PC is required.
-The first Phase 2 publication and scheduled run still need to be observed.
+Hourly scheduling (minute 23 UTC) and automatic commits are active. No home PC
+is required. Live retrieval and automatic publication have been verified.
 
 See [SPEC.md](SPEC.md) for the source of truth. Change it before functionality.
 
@@ -26,7 +25,7 @@ Only Python 3.12 and its standard library are required. Requests time out after
 30 seconds, use at most three attempts and retry network errors, 429 and 5xx with
 exponential backoff. Retry-After is honored up to 60 seconds. HTTP 403 is not retried.
 Responses over 5 MiB, malformed JSON, wrong identities, incomplete data and
-regressing fetchedAt timestamps are rejected. Empty items/talents arrays are valid.
+regressing fetchedAt timestamps never replace good snapshots. Empty items/talents arrays are valid.
 
 ## Run locally
 
@@ -60,8 +59,9 @@ Only the default branch can run the updater.
 
 Failures still publish changed diagnostic status where possible while retaining
 the last good snapshots. A failed retrieval or push makes the workflow fail.
-Concurrent human pushes can cause a safe push rejection; rerun on the latest
-default branch. Branch rules may require allowing the bot to publish or changing
+Publication fetches and rebases before pushing, with at most three push attempts.
+Unrelated concurrent commits are preserved. A conflicting edit aborts the rebase
+and fails the run without force-pushing; rerun from the latest default branch. Branch rules may require allowing the bot to publish or changing
 the design to publication pull requests.
 
 Download the armory-update-RUN_ID artifact to inspect candidate JSON,
@@ -104,6 +104,8 @@ Status outcomes:
 * source_refreshed_unchanged: same character information, fromCache is false.
 * cached_unchanged: same character information, fromCache is true.
 * unchanged_freshness_unknown: same information and no cache indicator.
+* stale_source: older or missing source timestamp; snapshots retained. Warning
+  until the configured threshold is reached, then the run fails.
 * failed: retrieval, validation or local writing failed.
 
 update-status.json records per-character check/publication times, source metadata,
@@ -140,8 +142,61 @@ permit it, or retaining manual snapshot uploads. No security workaround is inclu
 Current committed snapshot:
 https://raw.githubusercontent.com/stefan-mostert/wow-forever-armory/main/otheos.json
 
-Status (available after the first Phase 2 publication):
+Status:
 https://raw.githubusercontent.com/stefan-mostert/wow-forever-armory/main/update-status.json
 
 Replace otheos.json with another configured output filename. Raw GitHub responses
 can themselves be cached, so consumers should read the source metadata and status.
+
+
+## Holy and Protection profiles
+
+Otheos configuration includes:
+
+````json
+"stale_after_hours": 24,
+"profiles": {
+  "Holy": "otheos-holy.json",
+  "Protection": "otheos-protection.json"
+}
+````
+
+otheos.json remains the latest accepted full response. Each profile also contains
+an unmodified full response with equipment, stats and talents. Only the explicitly
+active spec is classified, using its unique highest positive-point talent tree.
+Ties, missing/multiple active specs and unconfigured trees leave profiles untouched.
+The updater makes one API request per character, not one per profile.
+
+The other profile stays saved when you switch specs. Profiles appear after their
+first accepted observation. A valid previous latest snapshot can seed a missing
+profile during a successful classified check, preserving its original source time.
+We cannot retrieve unequipped gear or guarantee that a gear set matches your intent.
+To capture both sets, log out in each spec with the corresponding gear and let the
+Armory expose it. Profile ages can differ; unavailable profiles are explicit in status.
+
+Profile raw URLs (available after first observation):
+https://raw.githubusercontent.com/stefan-mostert/wow-forever-armory/main/otheos-holy.json
+https://raw.githubusercontent.com/stefan-mostert/wow-forever-armory/main/otheos-protection.json
+
+## Stale source policy and health indicators
+
+A fetchedAt regression starts a persistent stale_since timer. For the first 24
+hours the run warns with stale_source while preserving every snapshot. At or after
+24 hours it fails. Set stale_after_hours per character to change the threshold.
+Network failures do not reset the timer. A validated non-regressing response resets
+it. Missing fetchedAt after a timestamped snapshot is treated as stale_source too.
+An unchanged cached response with the same timestamp is allowed, even if old.
+
+Status separates updater_health (ok/warning/error), source_freshness
+(refreshed/cached/unknown/stale_source) and character_changed. observed_fetched_at
+and observed_from_cache describe the last recorded validated response, while
+source_fetched_at and source_from_cache describe accepted data. profiles records
+availability and source metadata for each saved spec. Actions summaries display
+these indicators; full logs record every check. Compute age from source timestamps
+rather than assuming a green updater or a new fetchedAt proves fresh Blizzard data.
+Repeated identical checks do not create timestamp-only commits.
+
+The 24-hour timer begins when the upgraded updater first observes a regression;
+it does not infer a start time from old failure messages. If a status commit cannot
+be pushed, the timer cannot persist across runners; the publication failure stays
+visible as a failed run.

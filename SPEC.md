@@ -28,7 +28,7 @@ Fail the process if any character fails.
 Compare parsed JSON, ignoring only top-level fetchedAt and fromCache for character
 changes. lastLogin is character information, never proof of freshness.
 Publish when character data changes, fetchedAt advances, or cache provenance changes.
-Reject a fetchedAt regression rather than replace a newer snapshot.
+Retain the snapshot on a fetchedAt regression and report stale_source.
 Distinguish character_changed, source_refreshed_unchanged,
 cached_unchanged, unchanged_freshness_unknown, and failed.
 Never claim refresh=1 guarantees upstream freshness.
@@ -59,7 +59,7 @@ fromCache=false, fetchedAt=1794516423867, character information unchanged.
 The hourly schedule and automatic publication are now approved by this gate.
 Publication runs on the default branch only. After retrieval (success or failure),
 copy candidate snapshots and status to the checkout and stage only configured
-outputs plus status. Commit only staged changes; a failed push fails the run.
+outputs plus status. Commit only staged changes; a failed push after bounded safe retries fails the run.
 The retrieved outcome still fails the workflow if any character failed, even when
 failure diagnostics were successfully committed. Tests must pass before retrieval.
 Published snapshot timestamps refer to snapshot writes which are committed by the
@@ -69,3 +69,48 @@ publication step; a push failure leaves public files unchanged and fails the run
 Use Node.js 24-based official actions: checkout v7.0.1, setup-python v7.1.0
 and upload-artifact v7.0.2. Python remains 3.12. These action runtime updates
 do not change updater permissions, publication behavior or the hourly schedule.
+
+## Safe publication retries
+The publisher stages only configured outputs and status. Before pushing a bot
+commit, fetch the default branch and rebase the bot commit onto it. Retry at most
+three push attempts, fetching and rebasing again after a rejected push. Never
+force-push, auto-resolve conflicts, or overwrite concurrent edits. Abort a
+conflicted rebase and fail clearly. Do not retry a failed fetch/rebase. Detect
+no-op commits/rebases and skip empty commits. Test with local bare Git remotes,
+including an intervening unrelated commit and conflicting snapshot edits.
+
+## Stale source policy and freshness
+Each character may configure stale_after_hours, a finite positive number (default
+24). A validated response older than the latest accepted fetchedAt is stale_source:
+never publish it to the latest or profile snapshots. Start stale_since at the first
+detected regression; fail only when elapsed time reaches the configured threshold.
+Repeated stale checks preserve this time, including across intervening retrieval
+errors. Reset it only after a validated non-regressing response. Missing fetchedAt
+after a timestamped snapshot is also stale_source, since ordering is unknown.
+An old but non-regressing source timestamp is not a regression and does not fail.
+Status separates updater_health (ok, warning, error), source_freshness (refreshed,
+cached, unknown, stale_source), and character_changed. Include observed source
+metadata, accepted source metadata, stale_since, threshold_exceeded and profiles.
+Each available profile includes output, source_fetched_at and source_from_cache;
+absent profiles are explicitly unavailable. Source timestamps allow consumers to
+compute age; do not commit continuously changing age counters. Repeated identical
+checks do not write timestamps alone. Logs and the Actions summary show every check.
+Never claim that any freshness indicator proves Blizzard character freshness.
+
+## Spec profiles
+characters.json may include profiles mapping talent tree names to unique root JSON
+filenames. Otheos maps Holy to otheos-holy.json and Protection to
+otheos-protection.json. The latest accepted response remains otheos.json.
+Classify only when exactly one spec has active=true and exactly one tree has the
+highest positive points. Match its name case-insensitively against configured
+profiles. Ties, missing active flags, multiple active specs, zero points or
+unconfigured trees leave all profiles untouched and report classification unknown.
+Copy the full response to the matching profile only, preserving other profiles.
+Compare timestamp ordering independently against the latest and target profile;
+never replace a newer profile. Profiles are observations of equipped gear, not
+guarantees of the player's intended gear set. Bootstrap a missing profile from an
+already valid latest snapshot on a non-stale successful check, retaining original
+source timestamps. No Holy snapshot is invented from Protection data.
+Fetch once per character. All profile outputs participate in validation of config,
+workflow candidate copying, staging and artifacts. Fail invalid profile active flags.
+

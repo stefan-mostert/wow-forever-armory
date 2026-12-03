@@ -78,13 +78,21 @@ def load_config(path):
         for key in ("region", "realm", "game_version"):
             if not re.fullmatch(r"[a-z0-9-]+", c[key]):
                 raise ValueError("Invalid URL component: " + key)
-        output = c["output"]
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*[.]json", output) or output in RESERVED or output in outputs:
-            raise ValueError("Invalid, reserved or duplicate output: " + output)
+        profiles = c.get("profiles", {})
+        if not isinstance(profiles, dict) or any(not isinstance(k, str) or not k.strip() for k in profiles):
+            raise ValueError("profiles must map tree names to output filenames")
+        if len({k.casefold() for k in profiles}) != len(profiles):
+            raise ValueError("Duplicate profile name")
+        threshold = c.get("stale_after_hours", 24)
+        if type(threshold) not in (int, float) or not math.isfinite(threshold) or threshold <= 0:
+            raise ValueError("stale_after_hours must be finite and positive")
+        for output in [c["output"], *profiles.values()]:
+            if not isinstance(output, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*[.]json", output) or output in RESERVED or output in outputs:
+                raise ValueError("Invalid, reserved or duplicate output: " + str(output))
+            outputs.add(output)
         identity = tuple(c[k].casefold() for k in ("name", "region", "realm", "game_version"))
         if identity in identities:
             raise ValueError("Duplicate character identity")
-        outputs.add(output)
         identities.add(identity)
     return config
 
@@ -167,6 +175,8 @@ def validate(data, c):
     for spec in data["talents"]:
         if not isinstance(spec, dict) or not isinstance(spec.get("trees"), list):
             raise ValueError("Invalid talent specialization")
+        if "active" in spec and type(spec["active"]) is not bool:
+            raise ValueError("Talent active flag must be boolean")
         for tree in spec["trees"]:
             if not isinstance(tree, dict) or not isinstance(tree.get("talents"), list) or type(tree.get("points")) is not int or tree["points"] < 0:
                 raise ValueError("Invalid talent tree")
@@ -184,6 +194,59 @@ def validate(data, c):
 
 def character_data(data):
     return {k: v for k, v in data.items() if k not in METADATA}
+
+
+def classify_profile(data, config):
+    active = [s for s in data["talents"] if s.get("active") is True]
+    if len(active) != 1 or not active[0]["trees"]:
+        return None
+    trees = active[0]["trees"]
+    most = max(t["points"] for t in trees)
+    winners = [t for t in trees if t["points"] == most]
+    if most <= 0 or len(winners) != 1:
+        return None
+    name = winners[0].get("name")
+    return next((p for p in config.get("profiles", {})
+                 if isinstance(name, str) and p.casefold() == name.casefold()), None)
+
+
+def load_snapshot(path, config):
+    if path.is_symlink():
+        raise ValueError("Snapshot output must not be a symlink")
+    if not path.exists():
+        return None
+    try:
+        data = read_json(path)
+        validate(data, config)
+        return data
+    except (ValueError, UnicodeError):
+        LOG.warning("Invalid existing snapshot: %s", path)
+        return None
+
+
+def is_stale(data, previous):
+    old_time = timestamp(previous.get("fetchedAt")) if previous else None
+    new_time = timestamp(data.get("fetchedAt"))
+    return old_time is not None and (new_time is None or new_time < old_time)
+
+
+def should_publish(data, previous):
+    if previous is None or character_data(previous) != character_data(data):
+        return True
+    old_time = timestamp(previous.get("fetchedAt"))
+    new_time = timestamp(data.get("fetchedAt"))
+    return (new_time is not None and (old_time is None or new_time > old_time)
+            or previous.get("fromCache") != data.get("fromCache"))
+
+
+def profile_status(root, config):
+    result = {}
+    for name, output in config.get("profiles", {}).items():
+        data = load_snapshot(root / output, config)
+        result[name] = {"output": output, "available": data is not None,
+                        "source_fetched_at": data.get("fetchedAt") if data else None,
+                        "source_from_cache": data.get("fromCache") if data else None}
+    return result
 
 
 def atomic_write(path, data):
@@ -214,56 +277,84 @@ def update(root, config, fetcher=fetch, now=utc_now):
         entry = dict(previous)
         entry["name"] = c["name"]
         try:
-            path = root / key
-            if path.is_symlink():
-                raise ValueError("Snapshot output must not be a symlink")
-            old = None
-            if path.exists():
-                try:
-                    old = read_json(path)
-                    validate(old, c)
-                except (ValueError, UnicodeError):
-                    LOG.warning("%s: existing snapshot is invalid; valid retrieval may repair it", c["name"])
-                    old = None
+            old = load_snapshot(root / key, c)
             data = fetcher(c)
             validate(data, c)
-            old_time = timestamp(old.get("fetchedAt")) if old else None
-            new_time = timestamp(data.get("fetchedAt"))
-            if old_time is not None and new_time is not None and new_time < old_time:
-                raise ValueError("Source fetchedAt regressed; preserving last good snapshot")
-            changed = old is None or character_data(old) != character_data(data)
-            advanced = new_time is not None and (old_time is None or new_time > old_time)
-            provenance_changed = old is not None and old.get("fromCache") != data.get("fromCache")
-            publish = changed or advanced or provenance_changed
-            if changed:
-                outcome = "character_changed"
-            elif data.get("fromCache") is True:
-                outcome = "cached_unchanged"
-            elif data.get("fromCache") is False:
-                outcome = "source_refreshed_unchanged"
-            else:
-                outcome = "unchanged_freshness_unknown"
-            entry.update(outcome=outcome, source_fetched_at=data.get("fetchedAt"),
-                         source_from_cache=data.get("fromCache"), character_changed=changed,
-                         last_error=None, last_error_at=None)
-            meaningful = publish or any(entry.get(k) != previous.get(k) for k in entry)
-            if publish:
-                atomic_write(path, data)
-                entry["last_successful_published_snapshot"] = checked
-            else:
+            entry.update(observed_fetched_at=data.get("fetchedAt"),
+                         observed_from_cache=data.get("fromCache"))
+            if is_stale(data, old):
+                since = previous.get("stale_since") or checked
+                elapsed = max(0, timestamp(checked) - timestamp(since))
+                exceeded = elapsed >= c.get("stale_after_hours", 24) * 3600
+                entry.update(outcome="stale_source", character_changed=False,
+                             stale_since=since, threshold_exceeded=exceeded,
+                             updater_health="error" if exceeded else "warning",
+                             source_freshness="stale_source", last_error=None,
+                             last_error_at=None)
+                entry.setdefault("source_fetched_at", old.get("fetchedAt") if old else None)
+                entry.setdefault("source_from_cache", old.get("fromCache") if old else None)
                 entry.setdefault("last_successful_published_snapshot", None)
-            if meaningful or not previous:
-                entry["last_successful_check"] = checked
-            LOG.info("%s: %s; fetchedAt=%s fromCache=%s lastLogin=%s candidate_written=%s check=%s; upstream freshness not guaranteed",
-                     c["name"], outcome, data.get("fetchedAt"), data.get("fromCache"), data.get("lastLogin"), publish, checked)
+                entry.setdefault("last_successful_check", None)
+                entry["profiles"] = profile_status(root, c)
+                entry["active_profile"] = None
+                failed = failed or exceeded
+                LOG.warning("%s: stale_source; observed=%s accepted=%s since=%s threshold_exceeded=%s check=%s",
+                            c["name"], data.get("fetchedAt"), old.get("fetchedAt"),
+                            since, exceeded, checked)
+            else:
+                changed = old is None or character_data(old) != character_data(data)
+                publish = should_publish(data, old)
+                profile = classify_profile(data, c)
+                profile_written = False
+                # Preserve an observed historical spec before the latest switches.
+                if old and profile:
+                    old_profile = classify_profile(old, c)
+                    if old_profile:
+                        target = root / c["profiles"][old_profile]
+                        if not target.exists():
+                            atomic_write(target, old)
+                            profile_written = True
+                if profile:
+                    target = root / c["profiles"][profile]
+                    previous_profile = load_snapshot(target, c)
+                    if not is_stale(data, previous_profile) and should_publish(data, previous_profile):
+                        atomic_write(target, data)
+                        profile_written = True
+                if publish:
+                    atomic_write(root / key, data)
+                    entry["last_successful_published_snapshot"] = checked
+                else:
+                    entry.setdefault("last_successful_published_snapshot", None)
+                if changed:
+                    outcome = "character_changed"
+                elif data.get("fromCache") is True:
+                    outcome = "cached_unchanged"
+                elif data.get("fromCache") is False:
+                    outcome = "source_refreshed_unchanged"
+                else:
+                    outcome = "unchanged_freshness_unknown"
+                freshness = ("cached" if data.get("fromCache") is True else
+                             "refreshed" if data.get("fromCache") is False else "unknown")
+                entry.update(outcome=outcome, source_fetched_at=data.get("fetchedAt"),
+                             source_from_cache=data.get("fromCache"), character_changed=changed,
+                             updater_health="ok", source_freshness=freshness,
+                             stale_since=None, threshold_exceeded=False, active_profile=profile,
+                             last_error=None, last_error_at=None)
+                entry["profiles"] = profile_status(root, c)
+                meaningful = publish or profile_written or any(entry.get(k) != previous.get(k) for k in entry)
+                if meaningful or not previous:
+                    entry["last_successful_check"] = checked
+                LOG.info("%s: %s; fetchedAt=%s fromCache=%s profile=%s candidate_written=%s check=%s; upstream freshness not guaranteed",
+                         c["name"], outcome, data.get("fetchedAt"), data.get("fromCache"),
+                         profile or "unknown", publish, checked)
         except (ValueError, OSError, UnicodeError) as error:
             failed = True
             message = str(error)
-            entry.update(outcome="failed", character_changed=False, last_error=message)
-            entry.setdefault("last_successful_check", None)
-            entry.setdefault("last_successful_published_snapshot", None)
-            entry.setdefault("source_fetched_at", None)
-            entry.setdefault("source_from_cache", None)
+            entry.update(outcome="failed", character_changed=False, last_error=message,
+                         updater_health="error", source_freshness="unknown")
+            for field in ("last_successful_check", "last_successful_published_snapshot",
+                          "source_fetched_at", "source_from_cache"):
+                entry.setdefault(field, None)
             if previous.get("last_error") != message or previous.get("outcome") != "failed":
                 entry["last_error_at"] = checked
             LOG.error("%s: %s; check=%s", c["name"], message, checked)
@@ -288,3 +379,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

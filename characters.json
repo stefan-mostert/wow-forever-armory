@@ -4,6 +4,12 @@
     "region": "us",
     "realm": "normal",
     "game_version": "forever",
-    "output": "otheos.json"
+    "output": "otheos.json",
+    "stale_after_hours": 24,
+    "profiles": {
+      "Holy": "otheos-holy.json",
+      "Protection": "otheos-protection.json"
+    }
   }
 ]
+
