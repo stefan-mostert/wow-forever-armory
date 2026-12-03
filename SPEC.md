@@ -1,3 +1,5 @@
+> Historical third-party-provider specification. The Blizzard migration contract and verification-only publication policy in README.md and DATA_POLICY.md supersede provider, timestamp and publication details below.
+
 # Armory updater specification
 
 This specification is the source of truth. Update it before changing behavior.

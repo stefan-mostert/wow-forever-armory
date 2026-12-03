@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from update_armory import load_config
+from update_armory import load_config, read_json
 
 LOG = logging.getLogger("publisher")
 
@@ -23,6 +23,12 @@ def output_paths(config):
 
 
 def publish(config, candidate, branch, attempts=3):
+    # API data needs deletion/retention controls; public Git history cannot provide them.
+    for name in output_paths(config):
+        source = candidate / name
+        if source.is_file() and name != "update-status.json":
+            if read_json(source).get("provider") == "blizzard":
+                raise ValueError("Blizzard payload publication to Git is disabled; see DATA_POLICY.md")
     if not branch or branch.startswith("-") or git("check-ref-format", "--branch", branch, check=False).returncode:
         raise ValueError("Invalid publication branch")
     if not 1 <= attempts <= 3:

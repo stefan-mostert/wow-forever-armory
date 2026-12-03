@@ -149,47 +149,6 @@ class UpdaterTests(unittest.TestCase):
         path.write_text(json.dumps([CONFIG]))
         self.assertEqual(armory.load_config(path), [CONFIG])
 
-    def response(self, body):
-        response = Mock()
-        response.__enter__ = Mock(return_value=io.BytesIO(body))
-        response.__exit__ = Mock(return_value=False)
-        return response
-
-    def test_request_refresh_timeout(self):
-        opener = Mock(return_value=self.response(json.dumps(BASE).encode()))
-        self.assertEqual(armory.fetch(CONFIG, opener=opener), BASE)
-        request = opener.call_args.args[0]
-        self.assertIn("Otheos-Stormward?refresh=1&lang=en", request.full_url)
-        self.assertEqual(opener.call_args.kwargs["timeout"], 30)
-
-    def test_invalid_json_and_challenge_html(self):
-        for body in (b"not json", b"<html>challenge</html>", b'{"a":1,"a":2}', b'{"a":NaN}'):
-            with self.subTest(body=body), self.assertRaises(ValueError):
-                armory.fetch(CONFIG, opener=Mock(return_value=self.response(body)))
-
-    def test_http_failures_and_retry_limits(self):
-        for code, expected in ((403, 1), (404, 1), (429, 3), (503, 3)):
-            opener = Mock(side_effect=HTTPError("url", code, "error", {}, None))
-            sleep = Mock()
-            with self.subTest(code=code), self.assertRaises(ValueError):
-                armory.fetch(CONFIG, opener=opener, sleep=sleep)
-            self.assertEqual(opener.call_count, expected)
-            self.assertEqual(sleep.call_count, expected - 1)
-
-    def test_retry_recovers_and_honors_rate_limit(self):
-        opener = Mock(side_effect=[HTTPError("url", 429, "limit", {"Retry-After": "999"}, None),
-                                   self.response(json.dumps(BASE).encode())])
-        sleep = Mock()
-        self.assertEqual(armory.fetch(CONFIG, opener=opener, sleep=sleep), BASE)
-        sleep.assert_called_once_with(60)
-
-    def test_network_backoff(self):
-        opener = Mock(side_effect=URLError("offline"))
-        sleep = Mock()
-        with self.assertRaises(ValueError):
-            armory.fetch(CONFIG, opener=opener, sleep=sleep)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
-
     def test_real_repository_fixture_validates(self):
         fixture = Path(__file__).parent / "fixtures" / "otheos.json"
         armory.validate(armory.read_json(fixture), CONFIG)

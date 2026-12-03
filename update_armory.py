@@ -1,4 +1,4 @@
-"""Fetch public Armory snapshots. No third-party dependencies or authentication."""
+"""Fetch validated snapshots directly from the Blizzard Forever profile API."""
 import argparse
 import copy
 import json
@@ -7,18 +7,14 @@ import math
 import os
 from pathlib import Path
 import re
-import socket
 import tempfile
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("armory")
 MAX_BYTES = 5 * 1024 * 1024
-METADATA = {"fetchedAt", "fromCache"}
+METADATA = {"fetchedAt", "fromCache", "retrievedAt"}
 RESERVED = {"characters.json", "update-status.json"}
 
 
@@ -97,11 +93,6 @@ def load_config(path):
     return config
 
 
-def endpoint(c):
-    parts = (c["game_version"], c["region"], c["realm"], c["name"].replace(" ", "-"))
-    return "https://armorywowforever.com/api/character/" + "/".join(quote(p, safe="") for p in parts) + "?refresh=1&lang=en"
-
-
 def retry_delay(headers, attempt):
     delay = 2 ** attempt
     raw = headers.get("Retry-After") if headers else None
@@ -116,28 +107,9 @@ def retry_delay(headers, attempt):
     return min(60, max(0, delay))
 
 
-def fetch(c, opener=urlopen, sleep=time.sleep):
-    request = Request(endpoint(c), headers={"Accept": "application/json", "User-Agent": "wow-forever-armory-updater/1.0"})
-    for attempt in range(3):
-        try:
-            with opener(request, timeout=30) as response:
-                raw = response.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
-                raise ValueError("Response exceeds 5 MiB")
-            return strict_json(raw.decode("utf-8"))
-        except HTTPError as error:
-            if error.code == 403:
-                raise ValueError("HTTP 403: access denied; possible Cloudflare restriction. No bypass attempted.") from error
-            if (error.code != 429 and not 500 <= error.code <= 599) or attempt == 2:
-                raise ValueError("HTTP " + str(error.code)) from error
-            delay = retry_delay(error.headers, attempt)
-            LOG.warning("HTTP %s; retrying in %.1fs", error.code, delay)
-        except (URLError, TimeoutError, socket.timeout, ConnectionError, OSError) as error:
-            if attempt == 2:
-                raise ValueError("Network request failed: " + str(error)) from error
-            delay = 2 ** attempt
-            LOG.warning("Network failure; retrying in %ss", delay)
-        sleep(delay)
+def fetch(c):
+    from blizzard_provider import BlizzardProvider
+    return BlizzardProvider()(c)
 
 
 def positive_int(value):
@@ -183,7 +155,7 @@ def validate(data, c):
             for talent in tree["talents"]:
                 if not isinstance(talent, dict) or not positive_int(talent.get("id")) or not positive_int(talent.get("rank")):
                     raise ValueError("Invalid talent rank")
-    for field in ("fetchedAt", "lastLogin"):
+    for field in ("fetchedAt", "lastLogin", "sourceUpdatedAt", "retrievedAt"):
         try:
             timestamp(data.get(field))
         except (ValueError, OverflowError, OSError) as error:
@@ -225,16 +197,21 @@ def load_snapshot(path, config):
 
 
 def is_stale(data, previous):
-    old_time = timestamp(previous.get("fetchedAt")) if previous else None
-    new_time = timestamp(data.get("fetchedAt"))
+    # Provider clocks are not comparable: migrate against the shared last-login clock.
+    if data.get("provider") == "blizzard":
+        old_time = timestamp(previous.get("sourceUpdatedAt", previous.get("lastLogin"))) if previous else None
+        new_time = timestamp(data.get("sourceUpdatedAt"))
+    else:
+        old_time = timestamp(previous.get("fetchedAt", previous.get("sourceUpdatedAt"))) if previous else None
+        new_time = timestamp(data.get("fetchedAt", data.get("sourceUpdatedAt")))
     return old_time is not None and (new_time is None or new_time < old_time)
 
 
 def should_publish(data, previous):
     if previous is None or character_data(previous) != character_data(data):
         return True
-    old_time = timestamp(previous.get("fetchedAt"))
-    new_time = timestamp(data.get("fetchedAt"))
+    old_time = timestamp(previous.get("fetchedAt", previous.get("sourceUpdatedAt")))
+    new_time = timestamp(data.get("fetchedAt", data.get("sourceUpdatedAt")))
     return (new_time is not None and (old_time is None or new_time > old_time)
             or previous.get("fromCache") != data.get("fromCache"))
 
@@ -244,7 +221,7 @@ def profile_status(root, config):
     for name, output in config.get("profiles", {}).items():
         data = load_snapshot(root / output, config)
         result[name] = {"output": output, "available": data is not None,
-                        "source_fetched_at": data.get("fetchedAt") if data else None,
+                        "source_fetched_at": data.get("fetchedAt", data.get("sourceUpdatedAt")) if data else None,
                         "source_from_cache": data.get("fromCache") if data else None}
     return result
 
@@ -280,7 +257,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
             old = load_snapshot(root / key, c)
             data = fetcher(c)
             validate(data, c)
-            entry.update(observed_fetched_at=data.get("fetchedAt"),
+            entry.update(observed_fetched_at=data.get("fetchedAt", data.get("sourceUpdatedAt")),
                          observed_from_cache=data.get("fromCache"))
             if is_stale(data, old):
                 since = previous.get("stale_since") or checked
@@ -291,7 +268,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
                              updater_health="error" if exceeded else "warning",
                              source_freshness="stale_source", last_error=None,
                              last_error_at=None)
-                entry.setdefault("source_fetched_at", old.get("fetchedAt") if old else None)
+                entry.setdefault("source_fetched_at", old.get("fetchedAt", old.get("sourceUpdatedAt")) if old else None)
                 entry.setdefault("source_from_cache", old.get("fromCache") if old else None)
                 entry.setdefault("last_successful_published_snapshot", None)
                 entry.setdefault("last_successful_check", None)
@@ -299,7 +276,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
                 entry["active_profile"] = None
                 failed = failed or exceeded
                 LOG.warning("%s: stale_source; observed=%s accepted=%s since=%s threshold_exceeded=%s check=%s",
-                            c["name"], data.get("fetchedAt"), old.get("fetchedAt"),
+                            c["name"], data.get("fetchedAt", data.get("sourceUpdatedAt")), old.get("fetchedAt", old.get("sourceUpdatedAt")),
                             since, exceeded, checked)
             else:
                 changed = old is None or character_data(old) != character_data(data)
@@ -326,6 +303,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
                 else:
                     entry.setdefault("last_successful_published_snapshot", None)
                 if changed:
+                    entry["lastCharacterChangeAt"] = checked
                     outcome = "character_changed"
                 elif data.get("fromCache") is True:
                     outcome = "cached_unchanged"
@@ -335,7 +313,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
                     outcome = "unchanged_freshness_unknown"
                 freshness = ("cached" if data.get("fromCache") is True else
                              "refreshed" if data.get("fromCache") is False else "unknown")
-                entry.update(outcome=outcome, source_fetched_at=data.get("fetchedAt"),
+                entry.update(outcome=outcome, source_fetched_at=data.get("fetchedAt", data.get("sourceUpdatedAt")),
                              source_from_cache=data.get("fromCache"), character_changed=changed,
                              updater_health="ok", source_freshness=freshness,
                              stale_since=None, threshold_exceeded=False, active_profile=profile,
@@ -345,7 +323,7 @@ def update(root, config, fetcher=fetch, now=utc_now):
                 if meaningful or not previous:
                     entry["last_successful_check"] = checked
                 LOG.info("%s: %s; fetchedAt=%s fromCache=%s profile=%s candidate_written=%s check=%s; upstream freshness not guaranteed",
-                         c["name"], outcome, data.get("fetchedAt"), data.get("fromCache"),
+                         c["name"], outcome, data.get("fetchedAt", data.get("sourceUpdatedAt")), data.get("fromCache"),
                          profile or "unknown", publish, checked)
         except (ValueError, OSError, UnicodeError) as error:
             failed = True
@@ -371,7 +349,8 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        return update(args.output_dir, load_config(args.config))
+        from blizzard_provider import BlizzardProvider
+        return update(args.output_dir, load_config(args.config), fetcher=BlizzardProvider())
     except (ValueError, OSError, UnicodeError) as error:
         LOG.error("Updater failed: %s", error)
         return 1
