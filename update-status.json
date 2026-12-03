@@ -1,13 +1,34 @@
 {
   "otheos.json": {
     "name": "Otheos Stormward",
-    "outcome": "failed",
+    "outcome": "stale_source",
     "source_fetched_at": 1796160859810,
     "source_from_cache": false,
     "character_changed": false,
-    "last_error": "Source fetchedAt regressed; preserving last good snapshot",
-    "last_error_at": "2026-12-02T17:36:24Z",
+    "last_error": null,
+    "last_error_at": null,
     "last_successful_published_snapshot": "2026-12-01T21:34:18Z",
-    "last_successful_check": "2026-12-01T21:34:18Z"
+    "last_successful_check": "2026-12-01T21:34:18Z",
+    "observed_fetched_at": 1796160859781,
+    "observed_from_cache": true,
+    "stale_since": "2026-12-03T01:46:32Z",
+    "threshold_exceeded": false,
+    "updater_health": "warning",
+    "source_freshness": "stale_source",
+    "profiles": {
+      "Holy": {
+        "output": "otheos-holy.json",
+        "available": false,
+        "source_fetched_at": null,
+        "source_from_cache": null
+      },
+      "Protection": {
+        "output": "otheos-protection.json",
+        "available": false,
+        "source_fetched_at": null,
+        "source_from_cache": null
+      }
+    },
+    "active_profile": null
   }
 }
