@@ -21,7 +21,7 @@ class PublisherTests(unittest.TestCase):
         self.call("clone", str(self.remote), str(self.work))
         self.call("checkout", "-b", "main", cwd=self.work)
         self.identity(self.work)
-        (self.work / "otheos.json").write_text("old\n")
+        (self.work / "otheos.json").write_text('{"state":"old"}\n')
         self.call("add", ".", cwd=self.work)
         self.call("commit", "-m", "initial", cwd=self.work)
         self.call("push", "-u", "origin", "main", cwd=self.work)
@@ -29,7 +29,7 @@ class PublisherTests(unittest.TestCase):
         self.identity(self.other)
         self.candidate = self.root / "candidate"
         self.candidate.mkdir()
-        (self.candidate / "otheos.json").write_text("new\n")
+        (self.candidate / "otheos.json").write_text('{"state":"new"}\n')
         self.config = [{"output": "otheos.json"}]
         self.previous = Path.cwd()
         os.chdir(self.work)
@@ -56,7 +56,7 @@ class PublisherTests(unittest.TestCase):
         self.advance()
         publisher.publish(self.config, self.candidate, "main")
         self.call("pull", "--ff-only", cwd=self.other)
-        self.assertEqual((self.other / "otheos.json").read_text(), "new\n")
+        self.assertEqual((self.other / "otheos.json").read_text(), '{"state":"new"}\n')
         self.assertEqual((self.other / "other.txt").read_text(), "concurrent\n")
 
     def test_conflicting_snapshot_aborts_without_push(self):
@@ -82,7 +82,7 @@ class PublisherTests(unittest.TestCase):
         with patch.object(publisher, "git", side_effect=raced):
             publisher.publish(self.config, self.candidate, "main")
         self.call("pull", "--ff-only", cwd=self.other)
-        self.assertEqual((self.other / "otheos.json").read_text(), "new\n")
+        self.assertEqual((self.other / "otheos.json").read_text(), '{"state":"new"}\n')
         self.assertTrue((self.other / "other.txt").exists())
 
     def test_no_empty_commit(self):

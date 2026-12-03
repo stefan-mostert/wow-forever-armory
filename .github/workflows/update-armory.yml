@@ -1,89 +1,37 @@
-name: Update Armory
+name: Verify Blizzard Armory
 on:
   workflow_dispatch:
   schedule:
     - cron: '23 * * * *'
+  push:
+    branches:
+      - codex/blizzard-oauth
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: armory-updater
+  group: armory-blizzard-verification-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  check:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          persist-credentials: true
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
       - name: Run mocked tests
         run: python -m unittest discover -s tests -v
-      - name: Retrieve candidate snapshots
-        id: retrieve
-        run: |
-          mkdir -p candidate
-          python - <<'PY'
-          import shutil
-          from pathlib import Path
-          from update_armory import load_config
-          from publish_armory import output_paths
-          for output in output_paths(load_config(Path("characters.json"))):
-              source = Path(output)
-              if source.exists():
-                  shutil.copy2(source, Path("candidate") / source.name)
-          if Path("update-status.json").exists():
-              shutil.copy2("update-status.json", "candidate/update-status.json")
-          PY
-          set -o pipefail
-          python update_armory.py --output-dir candidate 2>&1 | tee updater.log
-      - name: Publish snapshots and status
-        if: ${{ !cancelled() && (steps.retrieve.outcome == 'success' || steps.retrieve.outcome == 'failure') }}
+      - name: Verify authenticated Blizzard provider without publishing data
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: python publish_armory.py --branch "$DEFAULT_BRANCH"
-      - name: Upload candidates and diagnostics
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: python verify_blizzard.py
+      - name: Explain publication hold
         if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: armory-update-${{ github.run_id }}
-          path: |
-            candidate/
-            updater.log
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Report result
-        if: always()
-        env:
-          RESULT: ${{ steps.retrieve.outcome }}
-        run: |
-          echo "## Armory update" >> "$GITHUB_STEP_SUMMARY"
-          echo "Retrieval result: $RESULT" >> "$GITHUB_STEP_SUMMARY"
-          echo "Changed snapshots and status are committed when publication succeeds. See the publication step." >> "$GITHUB_STEP_SUMMARY"
-          echo "refresh=1 requests a refresh; upstream freshness is not guaranteed." >> "$GITHUB_STEP_SUMMARY"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          status = Path("candidate/update-status.json")
-          if status.exists():
-              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-                  for output, entry in json.loads(status.read_text()).items():
-                      summary.write(f"\n* {output}: updater={entry.get('updater_health', 'unknown')}, source={entry.get('source_freshness', 'unknown')}, character_changed={entry.get('character_changed')}, fetchedAt={entry.get('source_fetched_at')}, stale_since={entry.get('stale_since')}\n")
-                      for profile, detail in entry.get("profiles", {}).items():
-                          summary.write(f"  * {profile}: available={detail['available']}, fetchedAt={detail['source_fetched_at']}\n")
-                      if entry.get("outcome") == "stale_source":
-                          print("::warning::Stale Armory response retained; see status for threshold and source timestamps.")
-          PY
-          if [ "$RESULT" != "success" ]; then
-            echo "::error::Armory retrieval did not succeed. Inspect tests, logs and status artifact."
-            exit 1
-          fi
-
+        run: echo 'Blizzard verification only. Public Git payload publication is paused pending a deletable, retention-controlled data store. Existing snapshots are unchanged.' >> "$GITHUB_STEP_SUMMARY"
