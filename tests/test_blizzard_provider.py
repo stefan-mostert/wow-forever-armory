@@ -40,6 +40,15 @@ def snapshot(tree="Holy", source=1796000000000):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_equipment_level_can_be_absent_but_not_malformed(self):
+        equipment = copy.deepcopy(EQUIPMENT)
+        del equipment["equipped_items"][0]["level"]
+        data = provider.normalize(CONFIG, PROFILE, equipment, STATS, TALENTS, "2026-12-03T00:00:00Z")
+        self.assertNotIn("ilvl", data["items"][0])
+        equipment["equipped_items"][0]["level"] = {"value": "unknown"}
+        with self.assertRaisesRegex(ValueError, "equipment"):
+            provider.normalize(CONFIG, PROFILE, equipment, STATS, TALENTS, "2026-12-03T00:00:00Z")
+
     def test_endpoint_and_host_allowlist(self):
         self.assertEqual(provider.endpoint(CONFIG, "equipment"),
                          "https://us.api.blizzard.com/profile/wow/character/example-hero/equipment?namespace=profile-forever-us&locale=en_US")

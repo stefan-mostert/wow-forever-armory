@@ -135,9 +135,14 @@ def normalize(config, profile, equipment, statistics, specializations, retrieved
         for item in equipment["equipped_items"]:
             items.append({"id": item["item"]["id"], "slot": item["slot"]["type"],
                           "name": item["name"], "quality": item["quality"]["type"],
-                          "ilvl": item["level"]["value"],
                           "enchantments": item.get("enchantments", []),
                           "stats": item.get("stats", [])})
+            # Forever can omit item level on equipped items; do not fabricate it.
+            if "level" in item:
+                level = item["level"]["value"]
+                if type(level) is not int or level < 0:
+                    raise ValueError()
+                items[-1]["ilvl"] = level
         stage = "talents"
         talents = []
         for group in specializations["specialization_groups"]:
