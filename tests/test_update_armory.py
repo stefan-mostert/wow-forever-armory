@@ -128,7 +128,7 @@ class UpdaterTests(unittest.TestCase):
 
     def test_timestamp_regression_preserves_data(self):
         self.run_update()
-        self.assertEqual(self.run_update(dict(BASE, fetchedAt=BASE["fetchedAt"] - 1, level=24)), 1)
+        self.assertEqual(self.run_update(dict(BASE, fetchedAt=BASE["fetchedAt"] - 1, level=24)), 0)
         self.assertEqual(self.saved(), BASE)
 
     def test_multiple_characters_failure_isolated(self):
@@ -197,3 +197,4 @@ class UpdaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: true
+          fetch-depth: 0
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
@@ -33,8 +34,9 @@ jobs:
           import shutil
           from pathlib import Path
           from update_armory import load_config
-          for character in load_config(Path("characters.json")):
-              source = Path(character["output"])
+          from publish_armory import output_paths
+          for output in output_paths(load_config(Path("characters.json"))):
+              source = Path(output)
               if source.exists():
                   shutil.copy2(source, Path("candidate") / source.name)
           if Path("update-status.json").exists():
@@ -44,32 +46,9 @@ jobs:
           python update_armory.py --output-dir candidate 2>&1 | tee updater.log
       - name: Publish snapshots and status
         if: ${{ !cancelled() && (steps.retrieve.outcome == 'success' || steps.retrieve.outcome == 'failure') }}
-        run: |
-          python - <<'PY'
-          import shutil
-          import subprocess
-          from pathlib import Path
-          from update_armory import load_config
-          paths = [c["output"] for c in load_config(Path("characters.json"))]
-          paths.append("update-status.json")
-          for name in paths:
-              source = Path("candidate") / name
-              if source.exists():
-                  shutil.copy2(source, name)
-          existing = [name for name in paths if Path(name).is_file()]
-          if existing:
-              subprocess.run(["git", "add", "--", *existing], check=True)
-          result = subprocess.run(["git", "diff", "--cached", "--quiet"])
-          if result.returncode == 0:
-              print("No meaningful changes; skipping commit.")
-          elif result.returncode == 1:
-              subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
-              subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-              subprocess.run(["git", "commit", "-m", "Update Armory snapshots and status"], check=True)
-              subprocess.run(["git", "push"], check=True)
-          else:
-              raise SystemExit(result.returncode)
-          PY
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python publish_armory.py --branch "$DEFAULT_BRANCH"
       - name: Upload candidates and diagnostics
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -89,7 +68,22 @@ jobs:
           echo "Retrieval result: $RESULT" >> "$GITHUB_STEP_SUMMARY"
           echo "Changed snapshots and status are committed when publication succeeds. See the publication step." >> "$GITHUB_STEP_SUMMARY"
           echo "refresh=1 requests a refresh; upstream freshness is not guaranteed." >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          status = Path("candidate/update-status.json")
+          if status.exists():
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  for output, entry in json.loads(status.read_text()).items():
+                      summary.write(f"\n* {output}: updater={entry.get('updater_health', 'unknown')}, source={entry.get('source_freshness', 'unknown')}, character_changed={entry.get('character_changed')}, fetchedAt={entry.get('source_fetched_at')}, stale_since={entry.get('stale_since')}\n")
+                      for profile, detail in entry.get("profiles", {}).items():
+                          summary.write(f"  * {profile}: available={detail['available']}, fetchedAt={detail['source_fetched_at']}\n")
+                      if entry.get("outcome") == "stale_source":
+                          print("::warning::Stale Armory response retained; see status for threshold and source timestamps.")
+          PY
           if [ "$RESULT" != "success" ]; then
             echo "::error::Armory retrieval did not succeed. Inspect tests, logs and status artifact."
             exit 1
           fi
+
